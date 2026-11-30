@@ -154,7 +154,7 @@ void main() {
     // point sprites (D.zr.w < 0): stage 3 texcoords are the position in the point (0..1; texels for linear textures)
     uint m3 = sp ? S_TM3 : D.tmode.w;
     vec4 tc3 = i_t3;
-    if (D.zr.w < 0.0) tc3 = vec4(gl_PointCoord / (m3 == 2u || m3 == 4u ? D.tsz[3].xy : vec2(1.0)), 0.0, 1.0);
+    if (D.zr.w < 0.0) tc3 = vec4(gl_PointCoord / (m3 == 2u || m3 == 4u ? D.tsz[3].xy : vec2(1.0)), 1.0, 1.0);   // as xemu pT3
     vec4 t2 = stage_tex(2, sp ? S_TM2 : D.tmode.z, i_t2), t3 = stage_tex(3, m3, tc3);
     uint ctl = sp ? S_CTL : D.comb[0].x;
     REG[0] = vec4(0.0); REG[1] = D.cfac[0]; REG[2] = D.cfac[8]; REG[3] = vec4(D.fogc.rgb, D.fogp.z != 0.0 ? i_fog : 1.0);   // fog disabled: factor 1 (no fog)

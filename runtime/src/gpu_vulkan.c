@@ -2056,16 +2056,19 @@ static void draw_impl(int topo, const float (*v)[4], uint32_t nv, const uint32_t
         /* zr.w: point size (vertex program: the factor applied to its oPts.x) in host pixels; negative = point sprite
          * (SET_POINT_SMOOTH_ENABLE: stage 3 samples at the position in the point). THUG's snow and other particles
          * are point sprites sized by the vertex program. Fixed-function point attenuation is not modeled. */
-        int factor = u->mode[0] == 2 || (KREG(K_POINT_PARAMS_EN) & 1);   /* size from oPts or the attenuation below */
+        /* as xemu: with point params on, the size is the vertex program's oPts or the attenuation below; off: POINT_SIZE */
+        int factor = KREG(K_POINT_PARAMS_EN) & 1;
         float ps = factor ? (float)g_scale : (float)(KREG(K_POINT_SIZE) & 0x1FF) / 8.0f * (float)g_scale;
         if (ps < 1.0f) ps = 1.0f;
         u->zr[3] = (KREG(K_POINT_SMOOTH_EN) & 1) ? -ps : ps;
     }
-    /* fixed-function point attenuation (xemu's formula): size = (p3 / sqrt(p0 + p1 d + p2 d^2) + p6 * p3 + p7) * scale,
-     * d = eye-space distance. THUG's Moscow snow (chapters 20-22): near flakes large, far ones small. */
+    /* fixed-function point attenuation (xemu vsh-ff.c): size = clamp((1 / sqrt(p0 + p1 d + p2 d^2) + p6) * p3 + p7,
+     * min(p7, 63.875), min(p3 + that, 63.875)) * scale, d = eye-space distance. THUG's Moscow snow (chapters 20-22). */
     memset(u->pparm, 0, sizeof u->pparm);
-    if (topo == KTOPO_POINTS && u->mode[0] != 2 && (KREG(K_POINT_PARAMS_EN) & 1))
-        for (int i = 0; i < 8; i++) u->pparm[i / 4][i % 4] = kf(K_POINT_PARAMS + i * 4);
+    if (topo == KTOPO_POINTS && (KREG(K_POINT_PARAMS_EN) & 1)) {
+        if (u->mode[0] != 2) for (int i = 0; i < 8; i++) u->pparm[i / 4][i % 4] = kf(K_POINT_PARAMS + i * 4);
+        else u->pparm[1][0] = 1;   /* vertex program: size = its oPts.x (p4 is unused by the formula above) */
+    }
     {   /* UG_DBGCOLOR=10: every draw painted with its index in the frame (r = low byte, g = high byte; matches the
          * order of the UG_DRAWLOG lines, "#n") */
         static int dbg = -1;

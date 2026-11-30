@@ -111,8 +111,9 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
 
 ## Next
 - 2026-11-30: MOSCOW SNOW FIXED (forge issue #1: no snow in chapters 20-22; rain was fine). Cause: points always drew at 1 px.
-  Now: gl_PointSize = vertex program oPts.x x UG_SCALE, or fixed-function SET_POINT_SIZE (0x43C, /8), or with
-  SET_POINT_PARAMS_ENABLE (0x318) the attenuation p3/sqrt(p0+p1 d+p2 d^2)+p6 p3+p7 (xemu's formula; d = eye distance).
+  Now (checked against xemu vsh.c / vsh-ff.c / psh.c): SET_POINT_PARAMS_ENABLE (0x318) off: SET_POINT_SIZE (0x43C, /8, min 1);
+  on: vertex program -> its oPts.x, fixed function -> clamp((1/sqrt(p0+p1 d+p2 d^2)+p6) p3+p7, min(p7,63.875),
+  min(p3+min,63.875)), d = eye distance; all x UG_SCALE.
   SET_POINT_SMOOTH_ENABLE (0x31C) = point sprite: stage 3 texcoords = gl_PointCoord (NV2A gives sprite coords to stage 3 only).
   Uniform: zr.w = size/factor (negative = sprite, 0 = not points), pparm[2] after lctl. largePoints feature enabled.
   Snow is fixed-function points (3 draws, ~1500 points, size 4, params 0 0 1/900 64 64 64 0 0); chimney smoke in ru is
