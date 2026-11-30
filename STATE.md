@@ -120,7 +120,11 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   vertex-program point sprites (was dots too). Debug: UG_SNOW=<rate> forces snow (weather [0x2B3438]: +0x48 1 rain / 0 snow,
   +0x40 snow rate, +0x3C size); UG_DBGCOLOR=11 paints only point draws magenta; UG_DRAWLOG prints point registers.
   Checked: ru with UG_SNOW=100 (out/snow/snow2.png), nj and vn unchanged (no point draws there). Not checked on the real
-  story chapter (snow rate the script sets) or Android. Committed locally; not pushed, no reply on the issue yet.
+  story chapter (snow rate the script sets) or Android.
+- RELEASED v0.1.7 (tag 2a002fe, 2026-11-30, user said push): the snow / point sprite fix. GitLab + forge (Setup exe, zip,
+  Linux tar.gz), GitHub (zip + tar.gz). Downloads match out/dev/rel/notes017.md. Forge issue #1 answered (asked the reporter
+  to confirm snow in chapters 20-22), left open. NOTE: the installer test (--dir G:\ug_rel017) repoints HKCU\Software\
+  ProjectUnderground, the Uninstall key and both shortcuts to the test folder: restored by hand to the user's OneDrive install.
 - 2026-11-25: AUDIO LEVELS FIXED (user: volume sliders did nothing, cars/crickets louder than NPC speech).
   THUG keeps SetVolume at 0 and sends every slider, pan and distance as mix-bin levels: streams through
   1BF5C6 (= IDirectSoundStream_SetMixBinVolumes, was mislabelled SetMixBins and ignored), SFX through 1BF4E1 on bins
