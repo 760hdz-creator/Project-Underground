@@ -11,7 +11,7 @@ layout(std140, set = 0, binding = 0) uniform Draw {
     vec4 texm[16];         // texture matrices, 4 rows each
     vec4 vpo;              // viewport offset (fixed function); w: float4s per vertex
     vec4 surf;             // guest surface w, h, 1/w, 1/h
-    vec4 zr;               // clip min, clip max, 1/zmax (fixed function), unused
+    vec4 zr;               // clip min, clip max, 1/zmax (fixed function), point size (negative = sprite; 0 = not points)
     uvec4 mode;            // x: transform mode, y: program start, z: texmat enables (bit per stage), w: unused
     // fragment stage data follows (see nv2a.frag); same block layout
     uvec4 comb[9];         // [0] = control, final cw0, final cw1, -; [1+st] = color icw, color ocw, alpha icw, alpha ocw
@@ -28,6 +28,7 @@ layout(std140, set = 0, binding = 0) uniform Draw {
     uvec4 tgen;            // texgen per stage, a byte per s/t/r/q: 0 off, 4 normal map, 5 reflection map
     uvec4 lctl;            // fixed-function lighting: x on, y color material (2 bits: emission, ambient, diffuse, specular
                            // source: 0 material, 1 vertex diffuse, 2 vertex specular), z light types (2 bits each), w normalize
+    vec4 pparm[2];         // fixed-function point attenuation (SET_POINT_PARAMS), all 0 when off
     // only uploaded for lit draws
     vec4 lamb;             // scene ambient (times material), material alpha
     vec4 lemi;             // material emission
@@ -255,5 +256,15 @@ void main() {
         o_fog = clamp(f, 0.0, 1.0);
     }
     gl_Position = pos;
-    gl_PointSize = 1.0;
+    // points: D.zr.w = size in host pixels, or for a vertex program the factor on its oPts.x (gpu_vulkan.c); 0 = not points
+    // fixed-function attenuation (D.pparm set): D.zr.w is the factor on (p3 / sqrt(p0 + p1 d + p2 d^2) + p6 p3 + p7), d = eye distance
+    float ps = abs(D.zr.w);
+    if ((D.mode.x & 3u) == 2u && ps != 0.0) ps *= O[6].x;
+    else if (ps != 0.0 && D.pparm[0].w != 0.0) {
+        vec4 p = V(0);
+        float d = length(vec3(dot(D.mv[0], p), dot(D.mv[1], p), dot(D.mv[2], p)));
+        float q = D.pparm[0].x + D.pparm[0].y * d + D.pparm[0].z * d * d;
+        ps *= D.pparm[0].w * (q > 0.0 ? inversesqrt(q) : 1.0) + D.pparm[1].z * D.pparm[0].w + D.pparm[1].w;
+    }
+    gl_PointSize = ps >= 1.0 ? ps : 1.0;
 }

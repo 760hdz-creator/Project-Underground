@@ -30,6 +30,10 @@ extern uint32_t g_kreg[0x800];
 #define K_FOG_GEN_MODE     0x02A0
 #define K_FOG_ENABLE       0x02A4
 #define K_FOG_COLOR        0x02A8
+#define K_POINT_PARAMS_EN  0x0318
+#define K_POINT_SMOOTH_EN  0x031C   /* point sprites: stage 3 texcoords = position in the point */
+#define K_POINT_SIZE       0x043C   /* fixed-function size, 6.3 fixed point pixels */
+#define K_POINT_PARAMS     0x0A30   /* [8] floats (fixed-function attenuation) */
 #define K_WINDOW_CLIP_H    0x02C0   /* [8] */
 #define K_WINDOW_CLIP_V    0x02E0   /* [8] */
 #define K_ALPHA_TEST_EN    0x0300

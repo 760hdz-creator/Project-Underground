@@ -455,6 +455,14 @@ static void pgraph_method(uint32_t subch, uint32_t method, uint32_t data) {
                     RD32(0x35F0D0), RD32(0x35F050), (int)RD32(0x35F040), (int)RD32(0x35F044), (int)RD32(0x35F048),
                     (int)RD32(0x35F04C), RD32(0x35F030), RD8(0x35F0E0), RD8(0x35F0E1));
         }
+        {   /* UG_SNOW=<rate>: force the weather to snow (test for Moscow chapters 20-22, which start in snow). Weather object
+             * [0x2B3438]: +0x48 1 = rain, 0 = snow (WeatherSetSnowActive 0x9E3E0), +0x40 snow rate (WeatherSetSnowRate),
+             * +0x3C snow size, +0x34 snow height, +0x44 snow color. */
+            static float snow = -1;
+            if (snow < 0) { const char *e = getenv("UG_SNOW"); snow = e ? (float)atof(e) : 0; }
+            uint32_t w = snow > 0 ? RD32(0x2B3438) : 0;
+            if (w) { uint32_t r; memcpy(&r, &snow, 4); WR8(w + 0x48, 0); WR32(w + 0x40, r); }
+        }
         {   /* in-game menu (menu.c): a modal loop here pauses every guest thread */
             extern volatile int g_menu_req;
             extern void menu_run(void);

@@ -110,6 +110,16 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   random count; 6A330 NaN-vs-NaN payload only (clang swaps commutative mulss operands). No lifter bug found.
 
 ## Next
+- 2026-11-30: MOSCOW SNOW FIXED (forge issue #1: no snow in chapters 20-22; rain was fine). Cause: points always drew at 1 px.
+  Now: gl_PointSize = vertex program oPts.x x UG_SCALE, or fixed-function SET_POINT_SIZE (0x43C, /8), or with
+  SET_POINT_PARAMS_ENABLE (0x318) the attenuation p3/sqrt(p0+p1 d+p2 d^2)+p6 p3+p7 (xemu's formula; d = eye distance).
+  SET_POINT_SMOOTH_ENABLE (0x31C) = point sprite: stage 3 texcoords = gl_PointCoord (NV2A gives sprite coords to stage 3 only).
+  Uniform: zr.w = size/factor (negative = sprite, 0 = not points), pparm[2] after lctl. largePoints feature enabled.
+  Snow is fixed-function points (3 draws, ~1500 points, size 4, params 0 0 1/900 64 64 64 0 0); chimney smoke in ru is
+  vertex-program point sprites (was dots too). Debug: UG_SNOW=<rate> forces snow (weather [0x2B3438]: +0x48 1 rain / 0 snow,
+  +0x40 snow rate, +0x3C size); UG_DBGCOLOR=11 paints only point draws magenta; UG_DRAWLOG prints point registers.
+  Checked: ru with UG_SNOW=100 (out/snow/snow2.png), nj and vn unchanged (no point draws there). Not checked on the real
+  story chapter (snow rate the script sets) or Android. Committed locally; not pushed, no reply on the issue yet.
 - 2026-11-25: AUDIO LEVELS FIXED (user: volume sliders did nothing, cars/crickets louder than NPC speech).
   THUG keeps SetVolume at 0 and sends every slider, pan and distance as mix-bin levels: streams through
   1BF5C6 (= IDirectSoundStream_SetMixBinVolumes, was mislabelled SetMixBins and ignored), SFX through 1BF4E1 on bins
