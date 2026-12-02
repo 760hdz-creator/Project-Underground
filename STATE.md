@@ -123,9 +123,14 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
      rect), so the NV2A filters the 2x2 compare results (PCF, as xemu's linear shadow sampler). nv2a.frag gathers 4 texels
      and blends the results bilinearly when tsz.w >= 8 (host adds 8 for a linear mag filter). With the bias fixed it only
      softens shadow edges (out/dev/cas4, UG_SHADOWPCF=2: one tap in odd frames; 0: always one tap).
-  Both together: out/dev/cas3 (face.png, body.png). Sweep with both: out/dev/sweep6.txt, s6_* (+ s6_nj4 at UG_SCALE=4).
+  Both together: out/dev/cas3 (face.png, body.png). Sweep 6 (out/dev/sweep6.txt, s6_sheet.png): nj ny fl sd clean, shadows
+  normal; STOPPED at the user's request (test windows kept opening; rule: no more test runs after a verified fix without
+  asking). hi vc sj ru logged 0 loads (ran while the release built in parallel), hn..vn and the UG_SCALE=4 run never ran.
   Not checked: Android, D32S8 hosts (AMD: depth-bias units differ from D24).
-  Not committed to a release yet; reply on forge issue #1 once the forge is back (user to OK the post).
+- RELEASED v0.1.8 (tag 06e5876, 2026-12-01, user said push "all repos except forge", forge website down): GitLab (Setup exe,
+  zip, Linux tar.gz) + GitHub (zip + tar.gz); downloads match out/dev/rel/notes018.md. FORGE STILL TO DO when it is back:
+  git push forge main v0.1.8, tea release create (3 assets, notes018.md), reply on forge issue #1 (draft in chat; user OK).
+  UG_SHADOWPCF=2 (debug A/B) was committed after the tag.
 - 2026-11-30: MOSCOW SNOW FIXED (forge issue #1: no snow in chapters 20-22; rain was fine). Cause: points always drew at 1 px.
   Now (checked against xemu vsh.c / vsh-ff.c / psh.c): SET_POINT_PARAMS_ENABLE (0x318) off: SET_POINT_SIZE (0x43C, /8, min 1);
   on: vertex program -> its oPts.x, fixed function -> clamp((1/sqrt(p0+p1 d+p2 d^2)+p6) p3+p7, min(p7,63.875),

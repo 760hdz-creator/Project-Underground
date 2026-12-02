@@ -2169,11 +2169,12 @@ static void draw_impl(int topo, const float (*v)[4], uint32_t nv, const uint32_t
         if (zmax > 0) {   /* shadow compare: tsz.z = 1/zmax (texcoord z is in Z-buffer units), tsz.w = compare func,
                            * + 8 when the stage's mag filter is linear: the NV2A then filters the 2x2 compare results
                            * (percentage-closer, as xemu's linear shadow sampler); nearest gave the skater's self-shadow
-                           * jagged dark edges at shadow-map texel size. UG_SHADOWPCF=0: always one tap (debug). */
+                           * jagged dark edges at shadow-map texel size. UG_SHADOWPCF=0: always one tap, 2: one tap in odd
+                           * frames (debug A/B). */
             static int pcf = -1;
             if (pcf < 0) { const char *e = getenv("UG_SHADOWPCF"); pcf = e ? atoi(e) : 1; }
-            int lin = ((KREG(K_TEX_FILTER(t)) >> 24) & 0xF) != 1;
-            u->tsz[t][2] = 1.0f / zmax; u->tsz[t][3] = (float)((KREG(K_SHADOW_FUNC) & 7) + (pcf && lin ? 8 : 0));
+            int lin = ((KREG(K_TEX_FILTER(t)) >> 24) & 0xF) != 1, on = pcf == 1 || (pcf == 2 && !(frame_no & 1));
+            u->tsz[t][2] = 1.0f / zmax; u->tsz[t][3] = (float)((KREG(K_SHADOW_FUNC) & 7) + (on && lin ? 8 : 0));
             if (!rect) u->tsz[t][0] = u->tsz[t][1] = 1.0f;
             static int logged;
             if (logged++ < 4)
