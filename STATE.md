@@ -113,15 +113,18 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
 - 2026-12-01: SKATER SELF-SHADOW ARTIFACTS FIXED (forge issue #1 follow-up, read from the reporter's email: the forge was down,
   Oracle console outage; snow/particles confirmed matching Xbox). Report: the player's skater (and pros played as) had shadowy
   artifacts on face and body, NPCs clean. NPCs get no self-shadow receiver pass, the player does. A/B with UG_SHADOWSKIP=1
-  removed the blotches (out/dev/skin1 vs skin3). Two causes in the receiver/caster path:
-  1. Shadow compare was one nearest tap: jagged dark blocks at shadow-map texel size on legs/shirt. The stage's mag filter is
-     linear (filter 02062000, stage 3, 256x256 Z24 rect), so the NV2A filters the 2x2 compare results (PCF, as xemu's linear
-     shadow sampler). nv2a.frag now gathers 4 texels and blends the results bilinearly when tsz.w >= 8 (host adds 8 for a
-     linear mag filter). UG_SHADOWPCF=0: old single tap. Checked out/dev/pcf0 vs pcf1: legs/shirt clean, softer ground shadow.
-  2. Polygon offset slope factor was divided by UG_SCALE; it must be multiplied (host pixel = 1/scale guest pixel, so the
-     per-pixel depth slope shrinks). At scale 2 the caster (factor 2 units 4) got 1/4 of its slope bias. UG_BIASOLD=1 / 2
-     (odd frames): old division. Not separately shown to change the picture (route not repeatable), kept as the math fix.
-  Not checked: Android, D32S8 hosts (AMD: depth-bias units differ from D24), other maps beyond NJ alley/street.
+  removed the blotches (out/dev/skin1 vs skin3). Same-scene A/B on the skater select screen (static, front-facing, Tony Hawk
+  = one RIGHT; route "6:A,9:A,12:A,19:START,22:A,26:B,32:DOWN,38:A,44:RIGHT:0.2", shots 3000/3001; shot N shows frame N-1):
+  1. ROOT CAUSE: polygon offset slope factor was divided by UG_SCALE; it must be multiplied (host pixel = 1/scale guest
+     pixel, so the per-pixel depth slope shrinks). At scale 2 the shadow-map caster (factor 2 units 4) got 1/4 of its slope
+     bias: self-shadow acne. out/dev/cas5 (UG_BIASOLD=2: old division in odd frames): old = stippled dark acne on cheek, chin,
+     temple, shirt and jeans; new = clean. UG_BIASOLD=1: old always.
+  2. Also: shadow compare was one nearest tap. The stage's mag filter is linear (filter 02062000, stage 3, 256x256 Z24
+     rect), so the NV2A filters the 2x2 compare results (PCF, as xemu's linear shadow sampler). nv2a.frag gathers 4 texels
+     and blends the results bilinearly when tsz.w >= 8 (host adds 8 for a linear mag filter). With the bias fixed it only
+     softens shadow edges (out/dev/cas4, UG_SHADOWPCF=2: one tap in odd frames; 0: always one tap).
+  Both together: out/dev/cas3 (face.png, body.png). Sweep with both: out/dev/sweep6.txt, s6_* (+ s6_nj4 at UG_SCALE=4).
+  Not checked: Android, D32S8 hosts (AMD: depth-bias units differ from D24).
   Not committed to a release yet; reply on forge issue #1 once the forge is back (user to OK the post).
 - 2026-11-30: MOSCOW SNOW FIXED (forge issue #1: no snow in chapters 20-22; rain was fine). Cause: points always drew at 1 px.
   Now (checked against xemu vsh.c / vsh-ff.c / psh.c): SET_POINT_PARAMS_ENABLE (0x318) off: SET_POINT_SIZE (0x43C, /8, min 1);
