@@ -128,8 +128,10 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   asking). hi vc sj ru logged 0 loads (ran while the release built in parallel), hn..vn and the UG_SCALE=4 run never ran.
   Not checked: Android, D32S8 hosts (AMD: depth-bias units differ from D24).
 - RELEASED v0.1.8 (tag 06e5876, 2026-12-01, user said push "all repos except forge", forge website down): GitLab (Setup exe,
-  zip, Linux tar.gz) + GitHub (zip + tar.gz); downloads match out/dev/rel/notes018.md. FORGE STILL TO DO when it is back:
-  git push forge main v0.1.8, tea release create (3 assets, notes018.md), reply on forge issue #1 (draft in chat; user OK).
+  zip, Linux tar.gz) + GitHub (zip + tar.gz); downloads match out/dev/rel/notes018.md. 2026-12-01 forge back: main pushed,
+  issue #1 answered (comment 363). release-sync.py had already made the forge release (3 assets, sizes match dist/), but it
+  created tag v0.1.8 on forge's old main 891d8f4 (0.1.7 code) instead of 06e5876: source archives wrong until the tag is
+  moved (force tag push, needs the user's OK).
   UG_SHADOWPCF=2 (debug A/B) was committed after the tag.
 - 2026-11-30: MOSCOW SNOW FIXED (forge issue #1: no snow in chapters 20-22; rain was fine). Cause: points always drew at 1 px.
   Now (checked against xemu vsh.c / vsh-ff.c / psh.c): SET_POINT_PARAMS_ENABLE (0x318) off: SET_POINT_SIZE (0x43C, /8, min 1);
