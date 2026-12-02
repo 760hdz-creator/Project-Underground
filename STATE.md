@@ -110,6 +110,19 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   random count; 6A330 NaN-vs-NaN payload only (clang swaps commutative mulss operands). No lifter bug found.
 
 ## Next
+- 2026-12-01: SKATER SELF-SHADOW ARTIFACTS FIXED (forge issue #1 follow-up, read from the reporter's email: the forge was down,
+  Oracle console outage; snow/particles confirmed matching Xbox). Report: the player's skater (and pros played as) had shadowy
+  artifacts on face and body, NPCs clean. NPCs get no self-shadow receiver pass, the player does. A/B with UG_SHADOWSKIP=1
+  removed the blotches (out/dev/skin1 vs skin3). Two causes in the receiver/caster path:
+  1. Shadow compare was one nearest tap: jagged dark blocks at shadow-map texel size on legs/shirt. The stage's mag filter is
+     linear (filter 02062000, stage 3, 256x256 Z24 rect), so the NV2A filters the 2x2 compare results (PCF, as xemu's linear
+     shadow sampler). nv2a.frag now gathers 4 texels and blends the results bilinearly when tsz.w >= 8 (host adds 8 for a
+     linear mag filter). UG_SHADOWPCF=0: old single tap. Checked out/dev/pcf0 vs pcf1: legs/shirt clean, softer ground shadow.
+  2. Polygon offset slope factor was divided by UG_SCALE; it must be multiplied (host pixel = 1/scale guest pixel, so the
+     per-pixel depth slope shrinks). At scale 2 the caster (factor 2 units 4) got 1/4 of its slope bias. UG_BIASOLD=1 / 2
+     (odd frames): old division. Not separately shown to change the picture (route not repeatable), kept as the math fix.
+  Not checked: Android, D32S8 hosts (AMD: depth-bias units differ from D24), other maps beyond NJ alley/street.
+  Not committed to a release yet; reply on forge issue #1 once the forge is back (user to OK the post).
 - 2026-11-30: MOSCOW SNOW FIXED (forge issue #1: no snow in chapters 20-22; rain was fine). Cause: points always drew at 1 px.
   Now (checked against xemu vsh.c / vsh-ff.c / psh.c): SET_POINT_PARAMS_ENABLE (0x318) off: SET_POINT_SIZE (0x43C, /8, min 1);
   on: vertex program -> its oPts.x, fixed function -> clamp((1/sqrt(p0+p1 d+p2 d^2)+p6) p3+p7, min(p7,63.875),

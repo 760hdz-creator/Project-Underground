@@ -2166,13 +2166,19 @@ static void draw_impl(int topo, const float (*v)[4], uint32_t nv, const uint32_t
         ii[t].sampler = zmax > 0 ? depth_sampler : get_sampler(t, rect);
         u->tmode[t] = zmax > 0 ? 4 : rect ? 2 : 1;
         u->tsz[t][0] = 1.0f / tw; u->tsz[t][1] = 1.0f / th;
-        if (zmax > 0) {   /* shadow compare: tsz.z = 1/zmax (texcoord z is in Z-buffer units), tsz.w = compare func */
-            u->tsz[t][2] = 1.0f / zmax; u->tsz[t][3] = (float)(KREG(K_SHADOW_FUNC) & 7);
+        if (zmax > 0) {   /* shadow compare: tsz.z = 1/zmax (texcoord z is in Z-buffer units), tsz.w = compare func,
+                           * + 8 when the stage's mag filter is linear: the NV2A then filters the 2x2 compare results
+                           * (percentage-closer, as xemu's linear shadow sampler); nearest gave the skater's self-shadow
+                           * jagged dark edges at shadow-map texel size. UG_SHADOWPCF=0: always one tap (debug). */
+            static int pcf = -1;
+            if (pcf < 0) { const char *e = getenv("UG_SHADOWPCF"); pcf = e ? atoi(e) : 1; }
+            int lin = ((KREG(K_TEX_FILTER(t)) >> 24) & 0xF) != 1;
+            u->tsz[t][2] = 1.0f / zmax; u->tsz[t][3] = (float)((KREG(K_SHADOW_FUNC) & 7) + (pcf && lin ? 8 : 0));
             if (!rect) u->tsz[t][0] = u->tsz[t][1] = 1.0f;
             static int logged;
             if (logged++ < 4)
-                LOG("[gpu] shadow map stage %d: fmt %08X %dx%d rect %d zmax %g func %08X ctl0 %08X\n", t,
-                    KREG(K_TEX_FORMAT(t)), tw, th, rect, zmax, KREG(K_SHADOW_FUNC), KREG(K_TEX_CONTROL0(t)));
+                LOG("[gpu] shadow map stage %d: fmt %08X %dx%d rect %d zmax %g func %08X ctl0 %08X filter %08X\n", t,
+                    KREG(K_TEX_FORMAT(t)), tw, th, rect, zmax, KREG(K_SHADOW_FUNC), KREG(K_TEX_CONTROL0(t)), KREG(K_TEX_FILTER(t)));
         }
     }
 
@@ -2326,9 +2332,19 @@ static void draw_impl(int topo, const float (*v)[4], uint32_t nv, const uint32_t
     }
     d.zwrite = has_z && (KREG(K_DEPTH_MASK) & 1);
     /* polygon offset (fill only; triangles are all the game draws with it): units are Z-buffer units, which match
-     * Vulkan's minimum resolvable difference for D24; the slope term is per host pixel (UG_SCALE) */
+     * Vulkan's minimum resolvable difference for D24. The slope term multiplies the depth slope per pixel, and a host
+     * pixel covers 1/UG_SCALE of a guest pixel, so the factor is scaled UP by g_scale to give the guest's offset (it was
+     * divided: at scale 2 the skater's shadow-map caster got a quarter of its slope bias, and its self-shadow receiver
+     * pass showed acne on the player's body and face, forge issue #1 follow-up). UG_BIASOLD=1: old division, 2: old
+     * division in odd frames (debug A/B). */
     d.bias = has_z && (KREG(K_POLY_OFFSET_FILL) & 1);
-    if (d.bias) { d.units = kf(K_POLY_OFFSET_UNITS); d.factor = kf(K_POLY_OFFSET_FACTOR) / (float)g_scale; }
+    if (d.bias) {
+        static int bo = -1;
+        if (bo < 0) { const char *e = getenv("UG_BIASOLD"); bo = e ? atoi(e) : 0; }
+        int old = bo == 1 || (bo == 2 && (frame_no & 1));
+        d.units = kf(K_POLY_OFFSET_UNITS);
+        d.factor = old ? kf(K_POLY_OFFSET_FACTOR) / (float)g_scale : kf(K_POLY_OFFSET_FACTOR) * (float)g_scale;
+    }
     d.zfunc = cmp_op(KREG(K_DEPTH_FUNC));
     d.stest = has_z && (KREG(K_STENCIL_TEST_EN) & 1);
     d.sop[0] = stencil_op(KREG(K_STENCIL_OP_FAIL)); d.sop[1] = stencil_op(KREG(K_STENCIL_OP_ZPASS));

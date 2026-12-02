@@ -58,6 +58,11 @@ vec4 REG[16];
 vec2 g_shadow_dbg = vec2(-1.0);
 vec4 g_shadow_raw = vec4(-1.0);   // UG_DBGCOLOR=7: uv, raw ref / 4   // UG_DBGCOLOR=6: ref, stored depth of the last shadow stage
 
+// shadow compare: stored OP ref, D3D order (1 less, 2 equal, 3 lequal, 4 greater, 5 notequal, 6 gequal, 7 always)
+bool shadow_cmp(int f, float d, float r) {
+    return f == 1 ? d < r : f == 2 ? d == r : f == 3 ? d <= r : f == 4 ? d > r : f == 5 ? d != r : f == 6 ? d >= r : f == 7;
+}
+
 vec4 stage_tex(int s, uint m, vec4 tc) {
     if (m == 0u) return vec4(0.0, 0.0, 0.0, 1.0);   // stage off: opaque black (alpha 0 made the alpha test drop walls whose texture is missing)
     if (m == 3u) return clamp(tc, 0.0, 1.0);
@@ -74,10 +79,17 @@ vec4 stage_tex(int s, uint m, vec4 tc) {
     // Lit: outside the shadow map (uv beyond [0,1]), behind the light (w <= 0), or no caster at that texel (cleared depth:
     // past the light's far plane the saturated ref equals it, and "stored > ref" would darken the rest of the map's square).
     // The ref itself saturates: the far half of a long shadow (ref > 1) still compares with the caster's depth.
-    if (tc.w <= 0.0 || d >= 1.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(1.0);
-    int f = int(D.tsz[s].w);
-    bool p = f == 1 ? d < r : f == 2 ? d == r : f == 3 ? d <= r : f == 4 ? d > r : f == 5 ? d != r : f == 6 ? d >= r : f == 7;   // stored OP ref
-    return vec4(p ? 1.0 : 0.0);
+    if (tc.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(1.0);
+    int fw = int(D.tsz[s].w), f = fw & 7;
+    if (fw < 8) return vec4(d >= 1.0 || shadow_cmp(f, d, r) ? 1.0 : 0.0);
+    // Linear mag filter (tsz.w + 8): compare the 2x2 texels around uv, then blend the four results bilinearly
+    // (percentage-closer filtering, as xemu's linear shadow sampler). Each texel without a caster counts as lit.
+    vec2 sz = vec2(s == 0 ? textureSize(tex0, 0) : s == 1 ? textureSize(tex1, 0) : s == 2 ? textureSize(tex2, 0) : textureSize(tex3, 0));
+    vec2 fr = fract(uv * sz - 0.5);
+    vec4 g = s == 0 ? textureGather(tex0, uv) : s == 1 ? textureGather(tex1, uv) : s == 2 ? textureGather(tex2, uv) : textureGather(tex3, uv);
+    vec4 lit;   // gather order: (u0,v1) (u1,v1) (u1,v0) (u0,v0)
+    for (int i = 0; i < 4; i++) lit[i] = g[i] >= 1.0 || shadow_cmp(f, g[i], r) ? 1.0 : 0.0;
+    return vec4(mix(mix(lit.w, lit.z, fr.x), mix(lit.x, lit.y, fr.x), fr.y));
 }
 
 // input mapping (bits 7:5) of a combiner input byte; alpha_portion reads .b / .a instead of .rgb / .aaa
