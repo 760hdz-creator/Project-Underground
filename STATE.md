@@ -165,6 +165,14 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   render to a dummy color surface at 0, so flip_impl showed that one. Now 1D8C = 0 presents the surface just drawn. Repro: attract
   demo_1.bik (menu idle ~35 s). Debug: UG_CUTSUB=<name> plays data/cutscenes/<name>.cut in place of Intro_01 (new game).
 
+- FIXED 2026-12-04 (ed1955f, local, not pushed): cutscenes drifted out of sync with speech (user report). Cutscene clock =
+  vblank counter 0x35F0C8 / 60 (0x174060, CutsceneUpdate 106C10 -> this+0xB54); speech plays on the wall clock.
+  kernel_poll rescheduled the vblank at now + period, so it ran ~59 Hz: picture lost ~1.7% (~1 s per minute). Now fixed
+  steps (same for periodic KTIMERs). Measured with UG_AVSYNCLOG=1 (new: "cut clock X ms, wall Y ms" every 300 cutscene
+  frames, per-stream "played/wall/behind/underruns" every 2 s): before 300 frames 4850/4959, 600 frames 9767/9959;
+  after 4933/4964 and 9933/9963 (constant 30 ms). Copied out/underground.exe into the user's OneDrive install (old exe
+  kept as underground.exe.bak-0.1.5; that install was still 0.1.5). Waiting on the user's by-ear check, then push/release.
+
 RESUME HERE (paused 2026-11-24 ~00:30, user's request):
 A. PINK HOUSE (FIXED 2026-11-24, see "PINK HOUSE FIXED" below; kept for history) (NJ, user screenshot): a pink house wall shows a diagonal split, an untextured flat-pink part and
    sky through the wall (also in our A/B shot 12300 of the HD run: skater standing in front of it). Tool ready
