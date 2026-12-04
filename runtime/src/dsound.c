@@ -111,6 +111,9 @@ typedef struct {
     uint32_t rd, wr;             /* byte counters, wrap at FIFO_BYTES */
     double frac;                 /* fractional source frame */
     int started;                 /* mixing (UG_AVSYNCLOG: logs the first sample after an underrun) */
+    double av_t0, av_last, av_log;  /* UG_AVSYNCLOG: first sample / last mix / last log (host ms) */
+    uint64_t av_frames;          /* UG_AVSYNCLOG: source frames played since av_t0 */
+    int av_starves;              /* UG_AVSYNCLOG: underruns since av_t0 (each one delays the rest of the sound) */
 } Stream;
 #define MAX_STREAMS 16
 static Stream g_streams[MAX_STREAMS];
@@ -350,10 +353,28 @@ static void mix_stream(Stream *s, float *out, int n) {
     if (f->tag != WAVE_FORMAT_PCM_ || !f->block_align) return;
     double step = (double)f->rate / OUT_RATE;
     for (int i = 0; i < n; i++) {
-        if (s->wr - s->rd < f->block_align) { s->started = 0; return; }   /* underrun */
+        if (s->wr - s->rd < f->block_align) {   /* underrun */
+            if (s->started && avlog()) s->av_starves++;
+            s->started = 0;
+            return;
+        }
         if (!s->started) {
             s->started = 1;
-            if (avlog()) LOG("[avsync] %.1f ms stream %08X first sample mixed (out frame +%d)\n", host_ms(), s->guest, i);
+            if (avlog()) {
+                double now = host_ms();
+                if (now - s->av_last > 1000) { s->av_t0 = s->av_log = now; s->av_frames = 0; s->av_starves = 0; }
+                LOG("[avsync] %.1f ms stream %08X first sample mixed (out frame +%d)\n", now, s->guest, i);
+            }
+        }
+        if (avlog() && i == 0) {   /* stream clock vs wall clock: "behind" = time lost to underruns */
+            double now = host_ms();
+            s->av_last = now;
+            if (now - s->av_log > 2000) {
+                double played = (double)s->av_frames * 1000.0 / f->rate, wall = now - s->av_t0;
+                s->av_log = now;
+                LOG("[avsync] %.1f ms stream %08X played %.0f ms, wall %.0f ms, behind %.0f ms, underruns %d\n",
+                    now, s->guest, played, wall, wall - played, s->av_starves);
+            }
         }
         const uint8_t *p = s->fifo + (s->rd % FIFO_BYTES);
         float l, r;
@@ -375,7 +396,7 @@ static void mix_stream(Stream *s, float *out, int n) {
         out[2 * i] += l * gl;
         out[2 * i + 1] += r * gr;
         s->frac += step;
-        while (s->frac >= 1.0) { s->frac -= 1.0; s->rd += f->block_align; }
+        while (s->frac >= 1.0) { s->frac -= 1.0; s->rd += f->block_align; s->av_frames++; }
     }
 }
 

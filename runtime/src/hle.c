@@ -333,8 +333,14 @@ void x86_hook(X86Context *c, uint32_t va) {
         double now = host_ms();
         if (va == 0x31C60) LOG("[avsync] %.1f ms start preloaded stream (cutscene frame %d)\n", now, frames);
         else {
-            if (now - last > 1000) { frames = 0; LOG("[avsync] %.1f ms cutscene frame 0\n", now); }
-            if (++frames % 300 == 0) LOG("[avsync] %.1f ms cutscene frame %d\n", now, frames);
+            static double t0;
+            if (now - last > 1000) { frames = 0; t0 = now; LOG("[avsync] %.1f ms cutscene frame 0\n", now); }
+            if (++frames % 300 == 0) {   /* this+0xB54: the cutscene's own clock (s, TSC-based) at its last update */
+                float ct;
+                uint32_t u = RD32(c->ecx + 0xB54u);
+                memcpy(&ct, &u, 4);
+                LOG("[avsync] %.1f ms cutscene frame %d, cut clock %.0f ms, wall %.0f ms\n", now, frames, ct * 1000.0, now - t0);
+            }
             last = now;
         }
         return;

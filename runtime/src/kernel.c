@@ -775,7 +775,10 @@ void kernel_poll(void) {
     if (now >= next_vblank) {
         static uint64_t period;
         if (!period) { const char *e = getenv("UG_VBLANKHZ"); int hz = e ? atoi(e) : 60; period = 10000000ull / (hz > 0 ? hz : 60); }
-        next_vblank = now + period;   /* 60 Hz (UG_VBLANKHZ: timing experiments) */
+        /* 60 Hz (UG_VBLANKHZ: timing experiments). Fixed steps from the last due time: "now + period" added each
+         * poll's lateness (~0.3 ms) to every period, the counter ran at ~59 Hz and cutscenes (clock = vblank count /
+         * 60, 0x174060) fell behind their speech ~1 s per minute. Restart after a long stall instead of a burst. */
+        next_vblank = now > next_vblank + 4 * period ? now + period : next_vblank + period;
         nv2a_vblank();
     }
     for (int i = 0; i < ntimers; i++) {
@@ -785,7 +788,8 @@ void kernel_poll(void) {
         uint32_t dpc = RD32(t + 32);
         if (dpc) queue_dpc(dpc, (uint32_t)now, (uint32_t)(now >> 32), 1);
         if (timers[i].period_ms) {
-            timers[i].due = now + (uint64_t)timers[i].period_ms * 10000;
+            uint64_t p = (uint64_t)timers[i].period_ms * 10000;   /* fixed steps, as the vblank above */
+            timers[i].due = now > timers[i].due + 4 * p ? now + p : timers[i].due + p;
         } else {
             WR8(t + 3, 0);
             timers[i--] = timers[--ntimers];
