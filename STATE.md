@@ -171,7 +171,13 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   steps (same for periodic KTIMERs). Measured with UG_AVSYNCLOG=1 (new: "cut clock X ms, wall Y ms" every 300 cutscene
   frames, per-stream "played/wall/behind/underruns" every 2 s): before 300 frames 4850/4959, 600 frames 9767/9959;
   after 4933/4964 and 9933/9963 (constant 30 ms). Copied out/underground.exe into the user's OneDrive install (old exe
-  kept as underground.exe.bak-0.1.5; that install was still 0.1.5). Waiting on the user's by-ear check, then push/release.
+  kept as underground.exe.bak-0.1.5; that install was still 0.1.5). Forge issue #1: comment posted (fix in next release).
+- RELEASED v0.1.9 (tag 4af358e, 2026-12-04, user said push): cutscene sync fix. GitLab + forge (Setup exe, zip, Linux tar.gz),
+  GitHub (zip + tar.gz); all downloads match out/dev/rel/notes019.md. Android kit rebuilt in WSL (relb.sh: run it with
+  MSYS_NO_PATHCONV=1 wsl ... bash <path>, never via bash -lc "$(sed ...)": $v got lost) and copied to dist\_cachendroid-kit.
+  NOTE: that cache was from 2026-11-25, so the Windows payloads of 0.1.6-0.1.8 carried a stale Android kit (old runtime);
+  old copy kept as dist\_cachendroid-kit.old-1125. Real setup --update --dir ran on the user's OneDrive install: now 0.1.9
+  (VERSION, build/version.txt), so underground.exe.bak-0.1.5 there is obsolete.
 
 RESUME HERE (paused 2026-11-24 ~00:30, user's request):
 A. PINK HOUSE (FIXED 2026-11-24, see "PINK HOUSE FIXED" below; kept for history) (NJ, user screenshot): a pink house wall shows a diagonal split, an untextured flat-pink part and
