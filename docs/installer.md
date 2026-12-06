@@ -10,7 +10,7 @@ Gauntlet's installer (G:\Project Gauntlet\docs\installer.md) without its Visual 
   CPython 3.15.0 (python.org), capstone 5.0.7 (pinned: the dev lift's version), `licenses/`. Aborts on a `FORBIDDEN`
   match (xbe/iso/rar/bik/prx/xbx/pdb, game/, extracted/, out/, lifted/, toolchain/).
 - `tools/ug_build.py --root D [--iso img] [--version V]`: extract -> `D\game`, SHA-256 of `default.xbe`
-  (979424bd...), llvm-mingw 20261104 (pinned SHA-256, GitHub release) -> `D\toolchain` (~190 MB, first install only,
+  (979424bd...; a Redump `default.xbe`, 02f456fe..., first gets extract-xiso's media patch), llvm-mingw 20261104 (pinned SHA-256, GitHub release) -> `D\toolchain` (~190 MB, first install only,
   no admin), lift with the committed seeds -> `D\build\lifted` (byte-identical to the dev lift), compile + link with
   tools/build.py's flags (imported, single copy) -> `D\underground.exe` (`-mwindows`, `-DUG_VERSION`). ~1 minute.
 - `installer/setup.cpp`, built by `python -I installer\build.py` (runs package.py, windres, clang++ `-static

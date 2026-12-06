@@ -49,11 +49,10 @@ Get them from the releases on [git.8gramlabs.com](https://git.8gramlabs.com/8gra
 | Game | **Tony Hawk's Underground** (2003), **original Xbox**, **USA (NTSC-U)** |
 | Title ID | `4156002D` |
 | File | `.iso` / `.xiso`, for example `Tony Hawk's Underground (USA).xiso.iso` |
-| Tested | Trimmed XISO image |
-| Should work | Full Redump image (the installer finds the game partition; not tested) |
-| `default.xbe` SHA-256 | `979424bddf7aec098e429ea0a7255aef4b257411348e497a26558f13be9de29e` |
+| Tested | Trimmed XISO image, full Redump image |
+| `default.xbe` SHA-256 | `979424bddf7aec098e429ea0a7255aef4b257411348e497a26558f13be9de29e` (XISO made by extract-xiso)<br>`02f456feb59dd8d77276027bc87bb1f127eae804ca17c001a4a34a35b01e5bd9` (Redump; the installer applies the same media patch) |
 
-The installer checks `default.xbe` against that SHA-256 and stops if it is another version. **Not supported:** other regions
+The installer checks `default.xbe` against those SHA-256s and stops if it is another version. **Not supported:** other regions
 (for example PAL), the PS2, GameCube and PC versions, *Underground 2*, modified images, and `.rar` / `.7z` / `.zip` files
 (unpack them first). Make the image from your own disc; please don't ask for one.
 
