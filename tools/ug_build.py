@@ -27,6 +27,9 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(HERE)  # the build kit: recomp/, runtime/, third_party/, tools/
 XBE_SHA256 = "979424bddf7aec098e429ea0a7255aef4b257411348e497a26558f13be9de29e"
+# Redump disc's default.xbe = the supported one before extract-xiso's media patch (jge -> jmp).
+REDUMP_SHA256 = "02f456feb59dd8d77276027bc87bb1f127eae804ca17c001a4a34a35b01e5bd9"
+MEDIA_PATCH_AT = 0x168DBD  # file offset of that jge
 WRONG = "This is another game or version. Project Underground needs Tony Hawk's Underground for the original Xbox, USA."
 
 
@@ -107,6 +110,12 @@ def sha256(path):
         for b in iter(lambda: f.read(1 << 20), b""):
             h.update(b)
     return h.hexdigest()
+
+
+def media_patch(xbe):
+    with open(xbe, "r+b") as f:
+        f.seek(MEDIA_PATCH_AT)
+        f.write(b"\xEB")
 
 
 def run(cmd):
@@ -193,7 +202,7 @@ def main():
         src = os.path.abspath(a.game)
         if not os.path.exists(os.path.join(src, "default.xbe")):
             fail("There is no default.xbe in that folder. Choose the extracted disc of Tony Hawk's Underground (Xbox, USA).")
-        if sha256(os.path.join(src, "default.xbe")) != XBE_SHA256:
+        if sha256(os.path.join(src, "default.xbe")) not in (XBE_SHA256, REDUMP_SHA256):
             fail(WRONG)
         if src != os.path.abspath(game):
             step("Copying the game folder")
@@ -218,6 +227,9 @@ def main():
     if not os.path.exists(xbe):
         fail("game\\default.xbe is missing: run a full install with your disc image.")
     step("Checking default.xbe")
+    if sha256(xbe) == REDUMP_SHA256:
+        step("Applying the media patch to default.xbe")
+        media_patch(xbe)
     if sha256(xbe) != XBE_SHA256:
         fail(WRONG)
     if a.iso or a.game:
