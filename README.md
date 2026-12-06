@@ -29,6 +29,20 @@ A static recompilation by 8gram Labs: the original x86 game code is translated t
 > No game code or data ships with this project. The installer builds the game **on your PC from your own
 > Tony Hawk's Underground (Xbox, USA) disc image**.
 
+## Contents
+
+- [Download](#download)
+- [Features](#features)
+- [Maps](#maps)
+- [Android](#android)
+- [HD textures](#hd-textures)
+- [The installer and launcher](#the-installer-and-launcher)
+- [Status](#status)
+- [Controls](#controls)
+- [How it works](#how-it-works)
+- [Building from source (developers)](#building-from-source-developers)
+- [Legal](#legal)
+
 ## Download
 
 | | File |
