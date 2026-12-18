@@ -26,7 +26,7 @@
 
 /* name: <tex0>-<clut>-<bits>.dds (clut 0: <tex0>-<bits>.dds); bits = PSM:6 TW:4 TH:4 */
 typedef struct {
-    char *path; int w, h, levels, tw, th; uint32_t fourcc; uint8_t thumb[T * T * 3];
+    char *path; int w, h, levels, tw, th, off; uint32_t fourcc; uint8_t thumb[T * T * 3];   /* off: texel data in the file */
     uint64_t tex0, clut; uint32_t bits;
 } HdTex;
 static HdTex *packs;
@@ -53,18 +53,168 @@ static void block_rgb(const uint8_t *b, int bsz, uint8_t out[16][3]) {
         for (int ch = 0; ch < 3; ch++) out[i][ch] = (uint8_t)p[(idx >> (2 * i)) & 3][ch];
 }
 
+/* ---- BC7 (packs saved with a DX10 header, DXGI format 98 / 99) ---- */
+static const struct { uint8_t ns, pb, rb, isb, cb, ab, epb, spb, ib, ib2; } bc7_modes[8] = {
+    /* subsets, partition bits, rotation bits, index selection bit, colour bits, alpha bits, p-bit per endpoint,
+     * p-bit per subset, index bits, second index bits */
+    {3, 4, 0, 0, 4, 0, 1, 0, 3, 0}, {2, 6, 0, 0, 6, 0, 0, 1, 3, 0}, {3, 6, 0, 0, 5, 0, 0, 0, 2, 0},
+    {2, 6, 0, 0, 7, 0, 1, 0, 2, 0}, {1, 0, 2, 1, 5, 6, 0, 0, 2, 3}, {1, 0, 2, 0, 7, 8, 0, 0, 2, 2},
+    {1, 0, 0, 0, 7, 7, 1, 0, 4, 0}, {2, 6, 0, 0, 5, 5, 1, 0, 2, 0}};
+static const uint8_t bc7_w2[4] = {0, 21, 43, 64}, bc7_w3[8] = {0, 9, 18, 27, 37, 46, 55, 64},
+                     bc7_w4[16] = {0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64};
+/* subset of each of the 16 texels, per partition */
+static const char bc7_p2[64][17] = {
+    "0011001100110011", "0001000100010001", "0111011101110111", "0001001100110111", "0000000100010011", "0011011101111111",
+    "0001001101111111", "0000000100110111", "0000000000010011", "0011011111111111", "0000000101111111", "0000000000010111",
+    "0001011111111111", "0000000011111111", "0000111111111111", "0000000000001111", "0000100011101111", "0111000100000000",
+    "0000000010001110", "0111001100010000", "0011000100000000", "0000100011001110", "0000000010001100", "0111001100110001",
+    "0011000100010000", "0000100010001100", "0110011001100110", "0011011001101100", "0001011111101000", "0000111111110000",
+    "0111000110001110", "0011100110011100", "0101010101010101", "0000111100001111", "0101101001011010", "0011001111001100",
+    "0011110000111100", "0101010110101010", "0110100101101001", "0101101010100101", "0111001111001110", "0001001111001000",
+    "0011001001001100", "0011101111011100", "0110100110010110", "0011110011000011", "0110011010011001", "0000011001100000",
+    "0100111001000000", "0010011100100000", "0000001001110010", "0000010011100100", "0110110010010011", "0011011011001001",
+    "0110001110011100", "0011100111000110", "0110110011001001", "0110001100111001", "0111111010000001", "0001100011100111",
+    "0000111100110011", "0011001111110000", "0010001011101110", "0100010001110111"};
+static const char bc7_p3[64][17] = {
+    "0011001102212222", "0001001122112221", "0000200122112211", "0222002200110111", "0000000011221122", "0011001100220022",
+    "0022002211111111", "0011001122112211", "0000000011112222", "0000111111112222", "0000111122222222", "0012001200120012",
+    "0112011201120112", "0122012201220122", "0011011211221222", "0011200122002220", "0001001101121122", "0111001120012200",
+    "0000112211221122", "0022002200221111", "0111011102220222", "0001000122212221", "0000001101220122", "0000110022102210",
+    "0122012200110000", "0012001211222222", "0110122112210110", "0000011012211221", "0022110211020022", "0110011020022222",
+    "0011012201220011", "0000200022112221", "0000000211221222", "0222002200120011", "0011001200220222", "0120012001200120",
+    "0000111122220000", "0120120120120120", "0120201212010120", "0011220011220011", "0011112222000011", "0101010122222222",
+    "0000000021212121", "0022112200221122", "0022001100220011", "0220122102201221", "0101222222220101", "0000212121212121",
+    "0101010101012222", "0222011102220111", "0002111200021112", "0000211221122112", "0222011101110222", "0002111211120002",
+    "0110011001102222", "0000000021122112", "0110011022222222", "0022001100110022", "0022112211220022", "0000000000002112",
+    "0002000100020001", "0222122202221222", "0101222222222222", "0111201122012220"};
+/* the texel of the 2nd (and 3rd) subset whose index has one bit less; subset 0: texel 0 */
+static const uint8_t bc7_a2[64] = {
+    15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 2, 8, 2, 2, 8, 8, 15, 2, 8, 2, 2, 8, 8, 2, 2,
+    15, 15, 6, 8, 2, 8, 15, 15, 2, 8, 2, 2, 2, 15, 15, 6, 6, 2, 6, 8, 15, 15, 2, 2, 15, 15, 15, 15, 15, 2, 2, 15};
+static const uint8_t bc7_a3a[64] = {
+    3, 3, 15, 15, 8, 3, 15, 15, 8, 8, 6, 6, 6, 5, 3, 3, 3, 3, 8, 15, 3, 3, 6, 10, 5, 8, 8, 6, 8, 5, 15, 15,
+    8, 15, 3, 5, 6, 10, 8, 15, 15, 3, 15, 5, 15, 15, 15, 15, 3, 15, 5, 5, 5, 8, 5, 10, 5, 10, 8, 13, 15, 12, 3, 3};
+static const uint8_t bc7_a3b[64] = {
+    15, 8, 8, 3, 15, 15, 3, 8, 15, 15, 15, 15, 15, 15, 15, 8, 15, 8, 15, 3, 15, 8, 15, 8, 3, 15, 6, 10, 15, 15, 10, 8,
+    15, 3, 15, 10, 10, 8, 9, 10, 6, 15, 8, 15, 3, 6, 6, 8, 15, 3, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 3, 15, 15, 8};
+
+static uint32_t bc7_get(const uint8_t *b, int pos, int n) {
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++, pos++) v |= (uint32_t)(b[pos >> 3] >> (pos & 7) & 1) << i;
+    return v;
+}
+static void bc7_set(uint8_t *b, int pos, int n, uint32_t v) {
+    for (int i = 0; i < n; i++, pos++) b[pos >> 3] = (uint8_t)((b[pos >> 3] & ~(1 << (pos & 7))) | (v >> i & 1) << (pos & 7));
+}
+static uint32_t bc7_expand(uint32_t v, int bits) { return (v << (8 - bits) | v >> (2 * bits - 8)) & 255; }
+
+/* one 16-byte block -> 16 RGBA8 texels (R in the low byte) */
+void hdtex_bc7_block(const uint8_t *b, uint32_t out[16]) {
+    int mode = 0;
+    while (mode < 8 && !(b[0] >> mode & 1)) mode++;
+    if (mode == 8) { memset(out, 0, 16 * 4); return; }   /* reserved */
+    int ns = bc7_modes[mode].ns, cb = bc7_modes[mode].cb, ab = bc7_modes[mode].ab, ib = bc7_modes[mode].ib,
+        ib2 = bc7_modes[mode].ib2, ne = ns * 2, pos = mode + 1;
+    int part = (int)bc7_get(b, pos, bc7_modes[mode].pb); pos += bc7_modes[mode].pb;
+    int rot = (int)bc7_get(b, pos, bc7_modes[mode].rb); pos += bc7_modes[mode].rb;
+    int isel = (int)bc7_get(b, pos, bc7_modes[mode].isb); pos += bc7_modes[mode].isb;
+    uint32_t ep[6][4];
+    for (int ch = 0; ch < 3; ch++)
+        for (int e = 0; e < ne; e++) { ep[e][ch] = bc7_get(b, pos, cb); pos += cb; }
+    for (int e = 0; e < ne; e++) { ep[e][3] = bc7_get(b, pos, ab); pos += ab; }
+    if (bc7_modes[mode].epb || bc7_modes[mode].spb) {
+        for (int k = 0; k < (bc7_modes[mode].epb ? ne : ns); k++) {
+            uint32_t p = bc7_get(b, pos++, 1);
+            for (int e = bc7_modes[mode].epb ? k : k * 2; e <= (bc7_modes[mode].epb ? k : k * 2 + 1); e++)
+                for (int ch = 0; ch < 4; ch++) ep[e][ch] = ep[e][ch] << 1 | p;
+        }
+        cb++;
+        if (ab) ab++;
+    }
+    for (int e = 0; e < ne; e++) {
+        for (int ch = 0; ch < 3; ch++) ep[e][ch] = bc7_expand(ep[e][ch], cb);
+        ep[e][3] = ab ? bc7_expand(ep[e][3], ab) : 255;
+    }
+    uint8_t sub[16], i1[16], i2[16] = {0};
+    for (int i = 0; i < 16; i++) sub[i] = ns == 1 ? 0 : (uint8_t)((ns == 2 ? bc7_p2 : bc7_p3)[part][i] - '0');
+    int an1 = ns == 2 ? bc7_a2[part] : ns == 3 ? bc7_a3a[part] : -1, an2 = ns == 3 ? bc7_a3b[part] : -1;
+    for (int i = 0; i < 16; i++) {
+        int n = ib - (i == 0 || i == an1 || i == an2);
+        i1[i] = (uint8_t)bc7_get(b, pos, n); pos += n;
+    }
+    for (int i = 0; ib2 && i < 16; i++) {
+        int n = ib2 - (i == 0);
+        i2[i] = (uint8_t)bc7_get(b, pos, n); pos += n;
+    }
+    for (int i = 0; i < 16; i++) {
+        /* two index sets (modes 4, 5): the first for colour and the second for alpha, swapped by the selection bit */
+        int cbits = ib2 && isel ? ib2 : ib, abits = ib2 && !isel ? ib2 : ib;
+        int ci = ib2 && isel ? i2[i] : i1[i], ai = ib2 && !isel ? i2[i] : i1[i];
+        uint32_t wc = cbits == 2 ? bc7_w2[ci] : cbits == 3 ? bc7_w3[ci] : bc7_w4[ci];
+        uint32_t wa = abits == 2 ? bc7_w2[ai] : abits == 3 ? bc7_w3[ai] : bc7_w4[ai];
+        const uint32_t *e0 = ep[sub[i] * 2], *e1 = ep[sub[i] * 2 + 1];
+        uint32_t c[4];
+        for (int ch = 0; ch < 3; ch++) c[ch] = ((64 - wc) * e0[ch] + wc * e1[ch] + 32) >> 6;
+        c[3] = ((64 - wa) * e0[3] + wa * e1[3] + 32) >> 6;
+        if (rot) { uint32_t t = c[3]; c[3] = c[rot - 1]; c[rot - 1] = t; }
+        out[i] = c[0] | c[1] << 8 | c[2] << 16 | c[3] << 24;
+    }
+}
+
+/* PS2 packs keep GS alpha (0x80 = opaque): doubles the alpha endpoints of one block in place, so the block can
+ * still go to the GPU as BC7. A p-bit is shared with the colour and stays: the nearest alpha that it allows is
+ * taken (opaque comes out as 251..255). Modes 0-3 have no alpha (255). */
+void hdtex_bc7_alpha2(uint8_t *b) {
+    int mode = 0;
+    while (mode < 8 && !(b[0] >> mode & 1)) mode++;
+    if (mode < 4 || mode > 7) return;
+    int pos[4], n, np = 2, pbit[4] = {-1, -1, -1, -1};
+    if (mode == 4 || mode == 5) {   /* a rotation puts alpha in the place of one colour channel */
+        int rot = (int)bc7_get(b, mode + 1, 2), cbits = mode == 4 ? 5 : 7;
+        n = rot ? cbits : mode == 4 ? 6 : 8;
+        pos[0] = 8 + (rot ? rot - 1 : 3) * 2 * cbits;
+        pos[1] = pos[0] + n;
+    } else if (mode == 6) {
+        n = 7; pos[0] = 49; pos[1] = 56; pbit[0] = 63; pbit[1] = 64;
+    } else {
+        n = 5; np = 4;
+        for (int e = 0; e < 4; e++) { pos[e] = 74 + e * 5; pbit[e] = 94 + e; }
+    }
+    for (int e = 0; e < np; e++) {
+        int hp = pbit[e] >= 0, bits = n + hp;
+        uint32_t p = hp ? bc7_get(b, pbit[e], 1) : 0, v = bc7_get(b, pos[e], n);
+        uint32_t want = bc7_expand(hp ? v << 1 | p : v, bits) * 2, best = v, bd = UINT32_MAX;
+        if (want > 255) want = 255;
+        for (uint32_t t = v; t < 1u << n; t++) {   /* the doubled value is never below the old one */
+            uint32_t x = bc7_expand(hp ? t << 1 | p : t, bits), d = x > want ? x - want : want - x;
+            if (d <= bd) { bd = d; best = t; }
+            if (x >= want) break;
+        }
+        bc7_set(b, pos[e], n, best);
+    }
+}
+
 /* reads the DDS header and the 16-px mip of one file into the index */
 static void add_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return;
-    uint8_t hd[128];
+    uint8_t hd[148];
     if (fread(hd, 1, 128, f) != 128 || memcmp(hd, "DDS ", 4)) { fclose(f); return; }
     uint32_t h = *(uint32_t *)(hd + 12), w = *(uint32_t *)(hd + 16), mips = *(uint32_t *)(hd + 28);
     uint32_t fourcc = *(uint32_t *)(hd + 84);
-    int bsz = fourcc == 0x31545844u ? 8 : (fourcc == 0x33545844u || fourcc == 0x35545844u) ? 16 : 0;   /* DXT1 / 3 / 5 */
+    long off = 128;
+    if (fourcc == 0x30315844u) {   /* "DX10": 20 more header bytes, the format is a DXGI number */
+        if (fread(hd + 128, 1, 20, f) != 20) { fclose(f); return; }
+        uint32_t dxgi = *(uint32_t *)(hd + 128);
+        fourcc = dxgi >= 70 && dxgi <= 72 ? 0x31545844u : dxgi >= 73 && dxgi <= 75 ? 0x33545844u :
+                 dxgi >= 76 && dxgi <= 78 ? 0x35545844u : dxgi >= 97 && dxgi <= 99 ? HDTEX_BC7 : 0;   /* BC1 / 2 / 3 / 7 */
+        off = 148;
+    }
+    int bc7 = fourcc == HDTEX_BC7;
+    int bsz = fourcc == 0x31545844u ? 8 : (fourcc == 0x33545844u || fourcc == 0x35545844u || bc7) ? 16 : 0;   /* DXT1 / 3 / 5 */
     if (!bsz || w < 4 || h < 4 || w > 8192 || h > 8192) { fclose(f); return; }
     if (mips < 1) mips = 1;
-    long off = 128;
+    int data_off = (int)off;
     uint32_t mw = w, mh = h;
     int lvl = 0;
     while ((mw > T || mh > T) && lvl + 1 < (int)mips) {
@@ -83,12 +233,17 @@ static void add_file(const char *path) {
         packs = realloc(packs, sizeof *packs * cap_packs);
     }
     HdTex *p = &packs[npacks];
-    p->w = (int)w; p->h = (int)h; p->levels = (int)mips; p->fourcc = fourcc;
+    p->w = (int)w; p->h = (int)h; p->levels = (int)mips; p->fourcc = fourcc; p->off = data_off;
     p->tw = thumb_ok ? (int)mw : 0; p->th = thumb_ok ? (int)mh : 0;
     if (thumb_ok)
     for (uint32_t by = 0; by < bh; by++)
         for (uint32_t bx = 0; bx < bw; bx++) {
             uint8_t px[16][3];
+            if (bc7) {
+                uint32_t c[16];
+                hdtex_bc7_block(buf + (by * bw + bx) * bsz, c);
+                for (int i = 0; i < 16; i++) { px[i][0] = (uint8_t)c[i]; px[i][1] = (uint8_t)(c[i] >> 8); px[i][2] = (uint8_t)(c[i] >> 16); }
+            } else
             block_rgb(buf + (by * bw + bx) * bsz, bsz, px);
             for (int i = 0; i < 16; i++) {
                 uint32_t x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
@@ -224,13 +379,13 @@ int hdtex_find(const uint32_t *rgba, int w, int h) {
     return ok ? best : -1;
 }
 
-int hdtex_info(int idx, int *w, int *h, int *levels, uint32_t *fourcc) {
+int hdtex_info(int idx, int *w, int *h, int *levels, uint32_t *fourcc, int *off) {
     if (idx < 0 || idx >= npacks) return 0;
-    *w = packs[idx].w; *h = packs[idx].h; *levels = packs[idx].levels; *fourcc = packs[idx].fourcc;
+    *w = packs[idx].w; *h = packs[idx].h; *levels = packs[idx].levels; *fourcc = packs[idx].fourcc; *off = packs[idx].off;
     return 1;
 }
 
-/* the whole file; the texel data starts at byte 128. Caller frees. */
+/* the whole file; the texel data starts at byte `off` of hdtex_info. Caller frees. */
 uint8_t *hdtex_load(int idx, size_t *len) {
     if (idx < 0 || idx >= npacks) return NULL;
     FILE *f = fopen(packs[idx].path, "rb");

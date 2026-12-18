@@ -53,6 +53,12 @@ Gauntlet's installer (G:\Project Gauntlet\docs\installer.md) without its Visual 
   XXH3 over PSMT8/PSMT4 GS blocks of the unswizzled indices, CLUT = XXH3 over the palette in GS order/alpha). Exact
   (tex0+clut+bits), else the only file with that tex0+bits, else the closest thumbnail among its palette variants.
   NJ: 79 of 83 (5 exact, 73 tex0, 1 variant): the CLUT hash rarely matches (palette layout differs), TEX0 does.
+- Formats: DXT1/3/5 by FourCC, and DX10-header files (data at byte 148) with DXGI BC1/2/3/7 (GitHub issue #1: BC7
+  packs were dropped). BC7 goes to the GPU as BC7; its GS alpha (0x80 = opaque) is doubled in the block's alpha
+  endpoints (hdtex_bc7_alpha2; a shared p-bit stays, so opaque is 251..255), or exactly on the RGBA path (no BC).
+  `python tools/bc7_test.py` checks the decoder against Pillow (random blocks, all 8 modes) and the alpha patch.
+  Checked 2026-12-17 in the game: the HD Remaster pack re-encoded as BC7 (modes 4 and 5, 8518 files), New Jersey,
+  700+ HD textures loaded, 60 fps, UG_SHOTAB pairs sharp with the fence cut-outs right. Not run with a real BC7 pack.
 - Launcher: Settings, "HD texture pack": Off / On: <folder> / Choose pack folder... (counts the .dds; the folder is
   remembered in [launcher] HdFolder while off). Linux: setup.sh --hd <folder> writes UG_HDTEX.
 - Checked 2026-11-23 on the SLUS-20731 HD Remaster pack (8518 DXT5 .dds): New Jersey 597 matched / 272 skipped,

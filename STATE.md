@@ -110,6 +110,10 @@ print(','.join(ev))")" UG_SHOT=1200 ./out/underground.exe   (NJ level by ~frame 
   random count; 6A330 NaN-vs-NaN payload only (clang swaps commutative mulss operands). No lifter bug found.
 
 ## Next
+- 2026-12-17: BC7 HD PACKS (GitHub issue #1, DaMaskV): hdtex.c reads DX10-header .dds (data at 148, DXGI BC1/2/3/7), BC7 decoder
+  for thumbnails, native VK_FORMAT_BC7_UNORM_BLOCK upload, GS alpha doubled in the block endpoints (RGBA path: exact). Details:
+  docs/installer.md "HD texture packs". Tests: tools/bc7_test.py (vs Pillow, PASS); in game with out/bc7pack (the HD Remaster
+  pack re-encoded, modes 4/5; 1.2 GB, delete when not needed) in NJ: OK. Not released yet (still 0.1.9); no real BC7 pack tried.
 - 2026-12-01: SKATER SELF-SHADOW ARTIFACTS FIXED (forge issue #1 follow-up, read from the reporter's email: the forge was down,
   Oracle console outage; snow/particles confirmed matching Xbox). Report: the player's skater (and pros played as) had shadowy
   artifacts on face and body, NPCs clean. NPCs get no self-shadow receiver pass, the player does. A/B with UG_SHADOWSKIP=1

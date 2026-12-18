@@ -947,10 +947,10 @@ static int create_hd(TexEntry *e, int idx) {
     HdImg *hc = hd_img(idx, 1);
     if (!hc) return 0;
     if (hc->im.img) { hc->last = frame_no; e->hd = 1 + idx; return 1; }   /* already on the GPU */
-    int w, h, levels;
+    int w, h, levels, data_off;
     uint32_t fourcc;
-    if (!hdtex_info(idx, &w, &h, &levels, &fourcc)) return 0;
-    int kind = fourcc == 0x31545844u ? TF_DXT1 : fourcc == 0x33545844u ? TF_DXT3 : TF_DXT5;
+    if (!hdtex_info(idx, &w, &h, &levels, &fourcc, &data_off)) return 0;
+    int kind = fourcc == 0x31545844u ? TF_DXT1 : fourcc == 0x33545844u ? TF_DXT3 : TF_DXT5, bc7 = fourcc == HDTEX_BC7;
     uint32_t bsz = kind == TF_DXT1 ? 8 : 16;
     uint64_t total = 0;
     for (int l = 0; l < levels && l < 16; l++) {
@@ -969,13 +969,15 @@ static int create_hd(TexEntry *e, int idx) {
     Frame *fr = &frames[fi];
     VkBufferImageCopy regions[16];
     int nl = 0;
-    size_t src = 128;
+    size_t src = (size_t)data_off;
     for (int l = 0; l < levels && l < 16; l++) {
         int lw = w >> l, lh = h >> l;
         if (lw < 4 || lh < 4) break;
         uint32_t bw = (uint32_t)lw / 4, bh = (uint32_t)lh / 4, sz = bw * bh * bsz;
         if (src + sz > len) break;
-        if (kind == TF_DXT5)   /* PS2 packs keep GS alpha (0x80 = opaque): double the endpoints of each alpha block */
+        if (bc7 && has_bc)
+            for (uint32_t k = 0; k < bw * bh; k++) hdtex_bc7_alpha2(file + src + k * 16);
+        else if (kind == TF_DXT5 && !bc7)   /* PS2 packs keep GS alpha (0x80 = opaque): double the endpoints of each alpha block */
             for (uint32_t k = 0; k < bw * bh; k++) {
                 uint8_t *b = file + src + k * 16;
                 int a0 = b[0] * 2, a1 = b[1] * 2, eight = b[0] > b[1];
@@ -994,6 +996,10 @@ static int create_hd(TexEntry *e, int idx) {
             if (!out) break;
             for (uint32_t by = 0; by < bh; by++)
                 for (uint32_t bx = 0; bx < bw; bx++) {
+                    if (bc7) {   /* the same alpha x 2, exact here */
+                        hdtex_bc7_block(file + src + (by * bw + bx) * 16, blk);
+                        for (int k = 0; k < 16; k++) blk[k] = blk[k] >> 24 >= 128 ? blk[k] | 0xFF000000u : (blk[k] & 0xFFFFFFu) | (blk[k] >> 24) << 25;
+                    } else
                     dxt_block(kind, file + src + (by * bw + bx) * bsz, blk);
                     for (int k = 0; k < 16; k++) out[(by * 4 + k / 4) * lw + bx * 4 + k % 4] = blk[k];
                 }
@@ -1005,7 +1011,7 @@ static int create_hd(TexEntry *e, int idx) {
     }
     free(file);
     if (!nl) return 0;
-    VkFormat vf = !has_bc ? VK_FORMAT_R8G8B8A8_UNORM : kind == TF_DXT1 ? VK_FORMAT_BC1_RGBA_UNORM_BLOCK :
+    VkFormat vf = !has_bc ? VK_FORMAT_R8G8B8A8_UNORM : bc7 ? VK_FORMAT_BC7_UNORM_BLOCK : kind == TF_DXT1 ? VK_FORMAT_BC1_RGBA_UNORM_BLOCK :
                   kind == TF_DXT3 ? VK_FORMAT_BC2_UNORM_BLOCK : VK_FORMAT_BC3_UNORM_BLOCK;
     Img im = {0};
     if (!img_create(&im, w, h, nl, vf, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
